@@ -1,0 +1,78 @@
+import {
+  type Card,
+  MAX_THUMB_BYTES,
+  createPost,
+  fitText,
+  linksPostedSince,
+  login,
+  normalise,
+} from "./bluesky";
+import { type FeedItem, parseFeed } from "./feed";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+// Posts dated more than three days ago are never announced, which also skips
+// a post published with a backdated date.
+export const WINDOW_DAYS = 3;
+
+export default {
+  async scheduled(controller, env) {
+    await announce(env, new Date(controller.scheduledTime));
+  },
+} satisfies ExportedHandler<Env>;
+
+export async function announce(env: Env, now: Date): Promise<void> {
+  const feed = await fetch(env.FEED_URL);
+  if (!feed.ok) throw new Error(`Feed failed: ${feed.status}`);
+
+  const since = new Date(now.getTime() - WINDOW_DAYS * DAY);
+  const recent = parseFeed(await feed.text())
+    .filter((item) => item.date >= since && item.date <= now)
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+  if (recent.length === 0) {
+    console.log("No posts in the last three days.");
+    return;
+  }
+
+  const session = await login(env.BSKY_HANDLE, env.BSKY_APP_PASSWORD);
+  // A day further back than the window, so a slow run near the edge still
+  // sees the announcement it made the evening before.
+  const posted = await linksPostedSince(
+    session,
+    new Date(since.getTime() - DAY),
+  );
+
+  for (const item of recent) {
+    if (posted.has(normalise(item.link))) continue;
+    // One failure stops the run. Whatever is left is tried the next evening.
+    await createPost(session, postText(item), await card(item), now);
+    console.log(`Announced ${item.link}`);
+  }
+}
+
+export function postText(item: FeedItem): string {
+  return fitText(item.description || item.title);
+}
+
+// The blog serves each post's card image beside the post. Any problem with
+// it means a card with no picture, never a missed announcement.
+async function card(item: FeedItem): Promise<Card> {
+  const base: Card = { uri: item.link, title: item.title };
+  try {
+    const res = await fetch(`${normalise(item.link)}/opengraph-image`);
+    const type = res.headers.get("content-type") ?? "";
+    if (!res.ok || !type.startsWith("image/")) {
+      console.log(`No card image for ${item.link}: ${res.status} ${type}`);
+      return base;
+    }
+    const bytes = await res.arrayBuffer();
+    if (bytes.byteLength > MAX_THUMB_BYTES) {
+      console.log(`Card image too big for ${item.link}: ${bytes.byteLength}`);
+      return base;
+    }
+    return { ...base, thumb: { bytes, type } };
+  } catch (error) {
+    console.log(`No card image for ${item.link}: ${error}`);
+    return base;
+  }
+}
