@@ -4,7 +4,7 @@ A Cloudflare Worker that announces new posts on [beuseful.net](https://beuseful.
 
 ## How it behaves
 
-- It runs every evening at 19:37 UTC, which is 20:37 in Berlin in winter and 21:37 in summer. The time is set under `triggers` in `wrangler.jsonc`.
+- It runs every evening at 19:37 UTC, which is 20:37 in Berlin in winter and 21:37 in summer. The time is set under `triggers` in `cloudflare.config.ts`.
 - It only looks at posts dated within the last three days and not in the future. A post given an older, backdated date is never announced.
 - Before posting, it reads each account's own recent posts and skips any blog post already linked there, whether as a card or as a link in the text. Editing a published post never announces it again.
 - The post text is the post's excerpt, or its title if the excerpt is empty, cut to Bluesky's 300-character limit. The wording is the same on both networks.
@@ -23,7 +23,7 @@ Each run writes a line to the Worker's logs in the Cloudflare dashboard.
 You need a blog with an RSS feed, a free Cloudflare account, and accounts on Bluesky and Mastodon. Atom feeds are not supported, and the run fails with a message saying so.
 
 1. Fork this repository, clone your fork and run `npm ci`.
-2. In `wrangler.jsonc`, set `FEED_URL` to your feed and `MASTODON_SERVER` to your server. Change `name` and the time under `triggers` if you like. The time is in UTC. If you do not write in English, change `langs` in `src/bluesky.ts` and `language` in `src/mastodon.ts`.
+2. In `cloudflare.config.ts`, set `FEED_URL` to your feed and `MASTODON_SERVER` to your server. Change `name` and the time under `triggers` if you like. The time is in UTC. If you do not write in English, change `langs` in `src/bluesky.ts` and `language` in `src/mastodon.ts`.
 3. On Bluesky, make an app password under Settings, Privacy and security, App passwords.
 4. On Mastodon, make an application under Preferences, Development. Tick only `read:accounts`, `read:statuses` and `write:statuses`, save it, then open it again and copy "Your access token", not the client key or the client secret.
 5. Put the secrets in a file outside the repository, such as `../announcer.env`:
@@ -34,7 +34,7 @@ You need a blog with an RSS feed, a free Cloudflare account, and accounts on Blu
    MASTODON_TOKEN=your-access-token
    ```
 
-6. Run `npx wrangler login`, then `npx wrangler deploy --secrets-file ../announcer.env`. The first deploy needs the file, because secrets cannot be added to a Worker that does not exist yet. Later deploys keep them, so delete the file afterwards.
+6. Run `npx cf auth login`, then `npx cf deploy --secrets-file ../announcer.env`. `cf` is Cloudflare's command line tool, and it uses Wrangler, its older one, to build the Worker. The first deploy needs the file, because secrets cannot be added to a Worker that does not exist yet. Later deploys keep them, so delete the file afterwards.
 
 The first run posts for real, and includes anything you published in the last three days that you have not already shared.
 
@@ -42,8 +42,8 @@ The first run posts for real, and includes anything you published in the last th
 
 | Name                | Kind     | Where it is set                    |
 | ------------------- | -------- | ---------------------------------- |
-| `FEED_URL`          | Variable | `wrangler.jsonc`                   |
-| `MASTODON_SERVER`   | Variable | `wrangler.jsonc`                   |
+| `FEED_URL`          | Variable | `cloudflare.config.ts`             |
+| `MASTODON_SERVER`   | Variable | `cloudflare.config.ts`             |
 | `BSKY_HANDLE`       | Secret   | Cloudflare dashboard               |
 | `BSKY_APP_PASSWORD` | Secret   | Cloudflare dashboard, never in git |
 | `MASTODON_TOKEN`    | Secret   | Cloudflare dashboard, never in git |
