@@ -1,4 +1,5 @@
 import { normalise } from "./bluesky";
+import { hashtags } from "./hashtags";
 
 // Mastodon returns at most 40 posts a page.
 const PAGE = 40;
@@ -67,27 +68,14 @@ export async function createToot(
   await api(account.server, account.token, "statuses", {
     method: "POST",
     body: JSON.stringify({
-      status: [text, link, hashtags(tags)].filter(Boolean).join("\n\n"),
+      status: [text, link, hashtags(tags).join(" ")]
+        .filter(Boolean)
+        .join("\n\n"),
       visibility: "public",
       language: "en",
     }),
     headers: { "content-type": "application/json" },
   });
-}
-
-// "Retro Gaming" becomes #RetroGaming, with capitals so a screen reader can
-// tell the words apart. "Security & Privacy" is two subjects, so two hashtags.
-export function hashtags(tags: string[]): string {
-  const names = tags
-    .flatMap((tag) => tag.split("&"))
-    .map((subject) =>
-      subject
-        .split(/[^\p{L}\p{N}]+/u)
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(""),
-    )
-    .filter(Boolean);
-  return [...new Set(names)].map((name) => `#${name}`).join(" ");
 }
 
 async function api(
