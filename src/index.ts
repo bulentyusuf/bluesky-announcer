@@ -63,7 +63,7 @@ async function announceOnBluesky(
   const posted = await linksPostedSince(session, lookBack);
   for (const item of items) {
     if (posted.has(normalise(item.link))) continue;
-    await createPost(session, postText(item), await card(item), now);
+    await createPost(session, postText(item), item.tags, await card(item), now);
     console.log(`Announced ${item.link} on Bluesky`);
   }
 }

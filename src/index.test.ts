@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fitText } from "./bluesky";
+import { fitText, withHashtags } from "./bluesky";
+import { hashtags } from "./hashtags";
 import { announce, previewImage } from "./index";
-import { hashtags } from "./mastodon";
 
 const NOW = new Date("2026-12-02T19:37:00Z");
 const PDS = "https://pds.example";
@@ -351,9 +351,42 @@ describe("when one network is down", () => {
 
 describe("hashtags", () => {
   it("joins words, keeps capitals and splits a pair of subjects", () => {
-    expect(hashtags(["AI-Assisted", "Security & Privacy", "design"])).toBe(
-      "#AIAssisted #Security #Privacy #Design",
+    expect(hashtags(["AI-Assisted", "Security & Privacy", "design"])).toEqual([
+      "#AIAssisted",
+      "#Security",
+      "#Privacy",
+      "#Design",
+    ]);
+  });
+});
+
+describe("withHashtags", () => {
+  // Bluesky reads the positions as UTF-8 bytes, so check what they cut out.
+  const marked = (post: ReturnType<typeof withHashtags>) =>
+    post.facets?.map(({ index }) =>
+      new TextDecoder().decode(
+        new TextEncoder()
+          .encode(post.text)
+          .slice(index.byteStart, index.byteEnd),
+      ),
     );
+
+  it("marks each hashtag by its bytes, past accents and emoji", () => {
+    const post = withHashtags("Don’t 👍🏽 é", ["#Films", "#München"]);
+    expect(post.text).toBe("Don’t 👍🏽 é\n\n#Films #München");
+    expect(marked(post)).toEqual(["#Films", "#München"]);
+    expect(post.facets?.[1].features[0].tag).toBe("München");
+  });
+
+  it("shortens the text, never the hashtags, to fit the limit", () => {
+    const post = withHashtags("a".repeat(300), ["#Films"]);
+    expect([...post.text]).toHaveLength(300);
+    expect(post.text.endsWith("a…\n\n#Films")).toBe(true);
+    expect(marked(post)).toEqual(["#Films"]);
+  });
+
+  it("leaves a post without tags alone", () => {
+    expect(withHashtags("Hello", [])).toEqual({ text: "Hello" });
   });
 });
 

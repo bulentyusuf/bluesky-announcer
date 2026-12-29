@@ -1,3 +1,5 @@
+import { hashtags } from "./hashtags";
+
 const ENTRYWAY = "https://bsky.social";
 const POST = "app.bsky.feed.post";
 
@@ -82,6 +84,7 @@ export async function linksPostedSince(
 export async function createPost(
   session: Session,
   text: string,
+  tags: string[],
   card: Card,
   now: Date,
 ): Promise<void> {
@@ -108,7 +111,7 @@ export async function createPost(
       collection: POST,
       record: {
         $type: POST,
-        text,
+        ...withHashtags(text, hashtags(tags)),
         langs: ["en"],
         createdAt: now.toISOString(),
         embed: { $type: "app.bsky.embed.external", external },
@@ -121,11 +124,30 @@ export async function createPost(
   });
 }
 
-export function fitText(text: string): string {
+// Bluesky links a hashtag only where a facet marks it, by its position in
+// bytes. The text gives way to the hashtags if both do not fit.
+export function withHashtags(text: string, tags: string[]) {
+  if (tags.length === 0) return { text };
+  const ending = `\n\n${tags.join(" ")}`;
+  const fitted = fitText(text, MAX_GRAPHEMES - [...ending].length);
+  const bytes = (s: string) => new TextEncoder().encode(s).length;
+  let byteStart = bytes(`${fitted}\n\n`);
+  const facets = tags.map((tag) => {
+    const index = { byteStart, byteEnd: byteStart + bytes(tag) };
+    byteStart = index.byteEnd + 1;
+    return {
+      index,
+      features: [{ $type: "app.bsky.richtext.facet#tag", tag: tag.slice(1) }],
+    };
+  });
+  return { text: fitted + ending, facets };
+}
+
+export function fitText(text: string, limit = MAX_GRAPHEMES): string {
   const graphemes = [...new Intl.Segmenter().segment(text)];
-  if (graphemes.length <= MAX_GRAPHEMES) return text;
+  if (graphemes.length <= limit) return text;
   const kept = graphemes
-    .slice(0, MAX_GRAPHEMES - 1)
+    .slice(0, limit - 1)
     .map((g) => g.segment)
     .join("")
     .trimEnd();

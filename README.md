@@ -8,8 +8,9 @@ A Cloudflare Worker that announces new posts on [beuseful.net](https://beuseful.
 - It only looks at posts dated within the last three days and not in the future. A post given an older, backdated date is never announced.
 - Before posting, it reads each account's own recent posts and skips any blog post already linked there, whether as a card or as a link in the text. Editing a published post never announces it again.
 - The post text is the post's excerpt, or its title if the excerpt is empty, cut to Bluesky's 300-character limit. The wording is the same on both networks.
+- The post's tags, read from the feed's `<category>` elements, go last as hashtags. On Bluesky the text is shortened further if both do not fit.
 - On Bluesky the link is a card showing the title and the post's preview image, the one its page names in `og:image`.
-- On Mastodon the link follows the text, and Mastodon builds its own card from the page. The post's tags, read from the feed's `<category>` elements, go last as hashtags.
+- On Mastodon the link follows the text, and Mastodon builds its own card from the page.
 - If the preview image is missing or over Bluesky's 1MB limit, the card goes out without a picture.
 - The two networks are independent. If one is down, the other still gets its post.
 - If anything fails, nothing is marked as done. The next evening tries again, as long as the post is still inside the three days.
