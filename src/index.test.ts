@@ -8,6 +8,8 @@ const env = {
   FEED_URL: "https://beuseful.net/feed.xml",
   BSKY_HANDLE: "someone.bsky.social",
   BSKY_APP_PASSWORD: "app-password",
+  MASTODON_SERVER: "https://mastodon.social",
+  MASTODON_TOKEN: "token",
 } as Env;
 
 function item(slug: string, date: string) {
@@ -21,6 +23,8 @@ interface Setup {
   items?: string[];
   feedStatus?: number;
   records?: unknown[][];
+  toots?: unknown[][];
+  down?: string;
   image?: { status: number; type: string; bytes: number };
 }
 
@@ -28,6 +32,7 @@ interface Setup {
 function stub(setup: Setup) {
   const sent: { url: string; body?: unknown }[] = [];
   let page = 0;
+  let tootPage = 0;
   const records = setup.records ?? [[]];
   const image = setup.image ?? { status: 200, type: "image/jpeg", bytes: 10 };
   vi.stubGlobal(
@@ -36,6 +41,9 @@ function stub(setup: Setup) {
       const body =
         typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
       sent.push({ url, body });
+      if (setup.down && url.startsWith(setup.down)) {
+        return new Response("down", { status: 503 });
+      }
       if (url === env.FEED_URL) {
         return new Response(
           `<rss><channel>${(setup.items ?? []).join("")}</channel></rss>`,
@@ -72,6 +80,15 @@ function stub(setup: Setup) {
       if (url.includes("createRecord")) {
         return Response.json({ uri: "at://post", cid: "cid" });
       }
+      if (url.endsWith("/accounts/verify_credentials")) {
+        return Response.json({ id: "42" });
+      }
+      if (url.includes("/accounts/42/statuses?")) {
+        return Response.json(setup.toots?.[tootPage++] ?? []);
+      }
+      if (url.endsWith("/api/v1/statuses")) {
+        return Response.json({ id: "1" });
+      }
       throw new Error(`Unexpected request ${url}`);
     }),
   );
@@ -81,11 +98,20 @@ function stub(setup: Setup) {
       sent
         .filter((s) => s.url.includes("createRecord"))
         .map((s) => (s.body as { record: Record<string, unknown> }).record),
+    toots: () =>
+      sent.filter((s) => s.url.endsWith("/api/v1/statuses")).map((s) => s.body),
   };
 }
 
 function record(createdAt: string, extra: object = {}) {
   return { value: { createdAt, ...extra } };
+}
+
+function toot(id: string, created_at: string, link = "") {
+  const content = link
+    ? `<p>Hi <a href="${link}" rel="nofollow noopener">link</a></p>`
+    : "<p>Hi</p>";
+  return { id, created_at, content };
 }
 
 afterEach(() => {
@@ -97,6 +123,7 @@ describe("announce", () => {
     const io = stub({ items: [item("old", "2026-11-20T20:00:00Z")] });
     await announce(env, NOW);
     expect(io.calls("createSession")).toHaveLength(0);
+    expect(io.calls("mastodon")).toHaveLength(0);
   });
 
   it("announces only posts dated inside the window, oldest first", async () => {
@@ -209,6 +236,75 @@ describe("announce", () => {
     expect(io.calls("uploadBlob")).toHaveLength(0);
     const embed = io.posts()[0].embed as { external: object };
     expect(embed.external).not.toHaveProperty("thumb");
+  });
+});
+
+describe("announce on Mastodon", () => {
+  it("posts the excerpt and the link, oldest first", async () => {
+    const io = stub({
+      items: [
+        item("newer", "2026-12-01T21:00:00Z"),
+        item("older", "2026-11-30T20:00:00Z"),
+      ],
+    });
+    await announce(env, NOW);
+    expect(io.toots()).toEqual([
+      {
+        status: "Excerpt older\n\nhttps://beuseful.net/posts/older",
+        visibility: "public",
+        language: "en",
+      },
+      expect.objectContaining({
+        status: "Excerpt newer\n\nhttps://beuseful.net/posts/newer",
+      }),
+    ]);
+  });
+
+  it("skips a post already linked, reading on past a short page", async () => {
+    const io = stub({
+      items: [
+        item("seen", "2026-12-01T20:00:00Z"),
+        item("fresh", "2026-12-01T22:00:00Z"),
+      ],
+      toots: [
+        [toot("9", "2026-12-02T10:00:00Z")],
+        [toot("8", "2026-12-01T20:30:00Z", "https://beuseful.net/posts/seen/")],
+      ],
+    });
+    await announce(env, NOW);
+    expect(io.calls("max_id=9")).toHaveLength(1);
+    expect(io.toots()).toEqual([
+      expect.objectContaining({
+        status: expect.stringContaining("Excerpt fresh"),
+      }),
+    ]);
+  });
+
+  it("posts nothing if it cannot see far enough back", async () => {
+    const io = stub({
+      items: [item("new", "2026-12-01T20:00:00Z")],
+      toots: Array.from({ length: 11 }, (_, i) => [
+        toot(String(99 - i), "2026-12-02T10:00:00Z"),
+      ]),
+    });
+    await expect(announce(env, NOW)).rejects.toThrow(/without reaching/);
+    expect(io.toots()).toHaveLength(0);
+  });
+});
+
+describe("when one network is down", () => {
+  const items = [item("new", "2026-12-01T20:00:00Z")];
+
+  it("still posts to Bluesky without Mastodon, and fails the run", async () => {
+    const io = stub({ items, down: env.MASTODON_SERVER });
+    await expect(announce(env, NOW)).rejects.toThrow(/Mastodon.*503/);
+    expect(io.posts()).toHaveLength(1);
+  });
+
+  it("still posts to Mastodon without Bluesky, and fails the run", async () => {
+    const io = stub({ items, down: "https://bsky.social" });
+    await expect(announce(env, NOW)).rejects.toThrow(/createSession.*503/);
+    expect(io.toots()).toHaveLength(1);
   });
 });
 
