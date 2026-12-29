@@ -1,4 +1,5 @@
 import { normalise } from "./bluesky";
+import { decode } from "./feed";
 
 // Mastodon returns at most 40 posts a page.
 const PAGE = 40;
@@ -46,7 +47,7 @@ export async function linksTootedSince(
     }[];
     for (const { content } of statuses) {
       for (const [, href] of content.matchAll(/href="([^"]+)"/g)) {
-        links.add(normalise(href));
+        links.add(normalise(decode(href)));
       }
     }
     // A page can come back short, so only an empty one means the end.

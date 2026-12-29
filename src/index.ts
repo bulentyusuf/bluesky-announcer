@@ -7,7 +7,7 @@ import {
   login,
   normalise,
 } from "./bluesky";
-import { type FeedItem, parseFeed } from "./feed";
+import { type FeedItem, decode, parseFeed } from "./feed";
 import { createToot, findAccount, linksTootedSince } from "./mastodon";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -88,12 +88,18 @@ export function postText(item: FeedItem): string {
   return fitText(item.description || item.title);
 }
 
-// The blog serves each post's card image beside the post. Any problem with
-// it means a card with no picture, never a missed announcement.
+// The picture is the one the page names for link previews. Any problem with it
+// means a card with no picture, never a missed announcement.
 async function card(item: FeedItem): Promise<Card> {
   const base: Card = { uri: item.link, title: item.title };
   try {
-    const res = await fetch(`${normalise(item.link)}/opengraph-image`);
+    const page = await fetch(item.link);
+    const image = page.ok && previewImage(await page.text(), item.link);
+    if (!image) {
+      console.log(`No preview image named by ${item.link}: ${page.status}`);
+      return base;
+    }
+    const res = await fetch(image);
     const type = res.headers.get("content-type") ?? "";
     if (!res.ok || !type.startsWith("image/")) {
       console.log(`No card image for ${item.link}: ${res.status} ${type}`);
@@ -108,5 +114,14 @@ async function card(item: FeedItem): Promise<Card> {
   } catch (error) {
     console.log(`No card image for ${item.link}: ${error}`);
     return base;
+  }
+}
+
+// Attributes come in any order, and the address can be relative.
+export function previewImage(html: string, link: string): string | undefined {
+  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+    if (!/\bproperty\s*=\s*["']?og:image["'\s/>]/i.test(tag)) continue;
+    const content = tag.match(/\bcontent\s*=\s*(?:"([^"]+)"|'([^']+)')/i);
+    if (content) return new URL(decode(content[1] ?? content[2]), link).href;
   }
 }

@@ -6,9 +6,11 @@ export interface FeedItem {
   tags: string[];
 }
 
-// The blog writes its own feed with five escaped characters and no CDATA, so
-// a small reader is enough. An item missing a link or a valid date is skipped.
+// Feeds are simple enough for a small reader. An item missing a link or a
+// valid date is skipped. Atom is refused, since finding nothing in it would
+// look like having nothing to announce.
 export function parseFeed(xml: string): FeedItem[] {
+  if (!/<rss[\s>]/.test(xml)) throw new Error("The feed is not RSS.");
   const items: FeedItem[] = [];
   for (const [, body] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const link = field(body, "link");
@@ -20,7 +22,7 @@ export function parseFeed(xml: string): FeedItem[] {
       description: field(body, "description"),
       date,
       tags: [...body.matchAll(/<category>([\s\S]*?)<\/category>/g)].map((m) =>
-        decode(m[1].trim()),
+        plainText(m[1]),
       ),
     });
   }
@@ -29,16 +31,44 @@ export function parseFeed(xml: string): FeedItem[] {
 
 function field(body: string, tag: string): string {
   const match = body.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
-  return match ? decode(match[1].trim()) : "";
+  return match ? plainText(match[1]) : "";
 }
 
+// Many feeds hold HTML, escaped or in a CDATA section. Only text that opens
+// with a tag has its tags removed, so an excerpt that mentions <dialog> keeps
+// the word.
+function plainText(raw: string): string {
+  const cdata = raw.match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);
+  const text = (cdata ? cdata[1] : decode(raw)).trim();
+  if (!/^<[a-z]/i.test(text)) return cdata ? decode(text) : text;
+  const bare = text
+    .replace(/<br\b[^>]*>|<\/(p|div|li|h[1-6]|blockquote)>/gi, " ")
+    .replace(/<[^>]+>/g, "");
+  return decode(bare).replace(/\s+/g, " ").trim();
+}
+
+const NAMED: Record<string, string> = {
+  nbsp: " ",
+  hellip: "…",
+  ndash: "–",
+  mdash: "—",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+};
+
 // &amp; goes last, so "&amp;lt;" becomes "&lt;" and not "<".
-function decode(text: string): string {
+export function decode(text: string): string {
   return text
+    .replace(/&([a-z]+);/g, (whole, name: string) => NAMED[name] ?? whole)
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) =>
+      String.fromCodePoint(parseInt(n, 16)),
+    )
     .replace(/&amp;/g, "&");
 }
