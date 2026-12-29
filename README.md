@@ -25,7 +25,7 @@ You need a blog with an RSS feed, a free Cloudflare account, and accounts on Blu
 1. Fork this repository, clone your fork and run `npm ci`.
 2. In `wrangler.jsonc`, set `FEED_URL` to your feed and `MASTODON_SERVER` to your server. Change `name` and the time under `triggers` if you like. The time is in UTC. If you do not write in English, change `langs` in `src/bluesky.ts` and `language` in `src/mastodon.ts`.
 3. On Bluesky, make an app password under Settings, Privacy and security, App passwords.
-4. On Mastodon, make an application under Preferences, Development. Tick only `read:accounts`, `read:statuses` and `write:statuses`, save it, then open it again and copy the access token.
+4. On Mastodon, make an application under Preferences, Development. Tick only `read:accounts`, `read:statuses` and `write:statuses`, save it, then open it again and copy "Your access token", not the client key or the client secret.
 5. Put the secrets in a file outside the repository, such as `../announcer.env`:
 
    ```
