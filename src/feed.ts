@@ -3,6 +3,7 @@ export interface FeedItem {
   link: string;
   description: string;
   date: Date;
+  tags: string[];
 }
 
 // The blog writes its own feed with five escaped characters and no CDATA, so
@@ -18,6 +19,9 @@ export function parseFeed(xml: string): FeedItem[] {
       link,
       description: field(body, "description"),
       date,
+      tags: [...body.matchAll(/<category>([\s\S]*?)<\/category>/g)].map((m) =>
+        decode(m[1].trim()),
+      ),
     });
   }
   return items;

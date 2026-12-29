@@ -62,16 +62,32 @@ export async function createToot(
   account: Account,
   text: string,
   link: string,
+  tags: string[],
 ): Promise<void> {
   await api(account.server, account.token, "statuses", {
     method: "POST",
     body: JSON.stringify({
-      status: `${text}\n\n${link}`,
+      status: [text, link, hashtags(tags)].filter(Boolean).join("\n\n"),
       visibility: "public",
       language: "en",
     }),
     headers: { "content-type": "application/json" },
   });
+}
+
+// "Retro Gaming" becomes #RetroGaming, with capitals so a screen reader can
+// tell the words apart. "Security & Privacy" is two subjects, so two hashtags.
+export function hashtags(tags: string[]): string {
+  const names = tags
+    .flatMap((tag) => tag.split("&"))
+    .map((subject) =>
+      subject
+        .split(/[^\p{L}\p{N}]+/u)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(""),
+    )
+    .filter(Boolean);
+  return [...new Set(names)].map((name) => `#${name}`).join(" ");
 }
 
 async function api(

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fitText } from "./bluesky";
 import { announce } from "./index";
+import { hashtags } from "./mastodon";
 
 const NOW = new Date("2026-12-02T19:37:00Z");
 const PDS = "https://pds.example";
@@ -12,11 +13,12 @@ const env = {
   MASTODON_TOKEN: "token",
 } as Env;
 
-function item(slug: string, date: string) {
+function item(slug: string, date: string, tag = "") {
   return `<item><title>Title ${slug}</title>
     <link>https://beuseful.net/posts/${slug}</link>
     <pubDate>${new Date(date).toUTCString()}</pubDate>
-    <description>Excerpt ${slug}</description></item>`;
+    <description>Excerpt ${slug}</description>
+    ${tag && `<category>${tag}</category>`}</item>`;
 }
 
 interface Setup {
@@ -240,10 +242,10 @@ describe("announce", () => {
 });
 
 describe("announce on Mastodon", () => {
-  it("posts the excerpt and the link, oldest first", async () => {
+  it("posts the excerpt, the link and any hashtags, oldest first", async () => {
     const io = stub({
       items: [
-        item("newer", "2026-12-01T21:00:00Z"),
+        item("newer", "2026-12-01T21:00:00Z", "Retro Gaming"),
         item("older", "2026-11-30T20:00:00Z"),
       ],
     });
@@ -255,7 +257,8 @@ describe("announce on Mastodon", () => {
         language: "en",
       },
       expect.objectContaining({
-        status: "Excerpt newer\n\nhttps://beuseful.net/posts/newer",
+        status:
+          "Excerpt newer\n\nhttps://beuseful.net/posts/newer\n\n#RetroGaming",
       }),
     ]);
   });
@@ -305,6 +308,14 @@ describe("when one network is down", () => {
     const io = stub({ items, down: "https://bsky.social" });
     await expect(announce(env, NOW)).rejects.toThrow(/createSession.*503/);
     expect(io.toots()).toHaveLength(1);
+  });
+});
+
+describe("hashtags", () => {
+  it("joins words, keeps capitals and splits a pair of subjects", () => {
+    expect(hashtags(["AI-Assisted", "Security & Privacy", "design"])).toBe(
+      "#AIAssisted #Security #Privacy #Design",
+    );
   });
 });
 
