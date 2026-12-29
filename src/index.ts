@@ -8,6 +8,7 @@ import {
   normalise,
 } from "./bluesky";
 import { type FeedItem, parseFeed } from "./feed";
+import { createToot, findAccount, linksTootedSince } from "./mastodon";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -34,22 +35,55 @@ export async function announce(env: Env, now: Date): Promise<void> {
     return;
   }
 
-  const session = await login(env.BSKY_HANDLE, env.BSKY_APP_PASSWORD);
   // A day further back than the window, so a slow run near the edge still
   // sees the announcement it made the evening before.
-  const posted = await linksPostedSince(
-    session,
-    new Date(since.getTime() - DAY),
-  );
+  const lookBack = new Date(since.getTime() - DAY);
 
-  for (const item of recent) {
+  // Each network is tried whatever happens to the other. A failure still
+  // fails the run, so it shows in the logs.
+  const results = await Promise.allSettled([
+    announceOnBluesky(env, recent, lookBack, now),
+    announceOnMastodon(env, recent, lookBack),
+  ]);
+  const errors = results
+    .filter((r) => r.status === "rejected")
+    .map((r) => r.reason);
+  if (errors.length > 0) throw new AggregateError(errors, errors.join("\n"));
+}
+
+// Within a network, one failure stops the run. Whatever is left is tried the
+// next evening.
+async function announceOnBluesky(
+  env: Env,
+  items: FeedItem[],
+  lookBack: Date,
+  now: Date,
+): Promise<void> {
+  const session = await login(env.BSKY_HANDLE, env.BSKY_APP_PASSWORD);
+  const posted = await linksPostedSince(session, lookBack);
+  for (const item of items) {
     if (posted.has(normalise(item.link))) continue;
-    // One failure stops the run. Whatever is left is tried the next evening.
     await createPost(session, postText(item), await card(item), now);
-    console.log(`Announced ${item.link}`);
+    console.log(`Announced ${item.link} on Bluesky`);
   }
 }
 
+async function announceOnMastodon(
+  env: Env,
+  items: FeedItem[],
+  lookBack: Date,
+): Promise<void> {
+  const account = await findAccount(env.MASTODON_SERVER, env.MASTODON_TOKEN);
+  const posted = await linksTootedSince(account, lookBack);
+  for (const item of items) {
+    if (posted.has(normalise(item.link))) continue;
+    await createToot(account, postText(item), item.link);
+    console.log(`Announced ${item.link} on Mastodon`);
+  }
+}
+
+// Cut to Bluesky's limit for both. With a link added, that is still well
+// inside Mastodon's 500.
 export function postText(item: FeedItem): string {
   return fitText(item.description || item.title);
 }

@@ -8,10 +8,11 @@
   "triggers": { "crons": ["37 19 * * *"] },
   "vars": {
     "FEED_URL": "https://beuseful.net/feed.xml",
+    "MASTODON_SERVER": "https://mastodon.social",
   },
   // Names only. The values are set in the Cloudflare dashboard.
   "secrets": {
-    "required": ["BSKY_HANDLE", "BSKY_APP_PASSWORD"],
+    "required": ["BSKY_HANDLE", "BSKY_APP_PASSWORD", "MASTODON_TOKEN"],
   },
   // Nothing here answers web requests, so there is no public URL to call.
   "workers_dev": false,
