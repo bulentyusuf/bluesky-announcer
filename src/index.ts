@@ -77,7 +77,7 @@ async function announceOnMastodon(
   const posted = await linksTootedSince(account, lookBack);
   for (const item of items) {
     if (posted.has(normalise(item.link))) continue;
-    await createToot(account, postText(item), item.link);
+    await createToot(account, postText(item), item.link, item.tags);
     console.log(`Announced ${item.link} on Mastodon`);
   }
 }
