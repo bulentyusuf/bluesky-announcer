@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fitText, withHashtags } from "./bluesky";
 import { hashtags } from "./hashtags";
-import { announce } from "./index";
+import { announce, previewImage } from "./index";
 
 const NOW = new Date("2026-12-02T19:37:00Z");
 const PDS = "https://pds.example";
@@ -52,7 +52,12 @@ function stub(setup: Setup) {
           { status: setup.feedStatus ?? 200 },
         );
       }
-      if (url.endsWith("/opengraph-image")) {
+      if (url.startsWith("https://beuseful.net/posts/")) {
+        return new Response(
+          `<meta property="og:image" content="https://img.example/card">`,
+        );
+      }
+      if (url === "https://img.example/card") {
         return new Response(new Uint8Array(image.bytes), {
           status: image.status,
           headers: { "content-type": image.type },
@@ -241,6 +246,22 @@ describe("announce", () => {
   });
 });
 
+describe("previewImage", () => {
+  const link = "https://example.com/a/";
+
+  it("finds the image whatever the attribute order, and resolves it", () => {
+    const html = `<meta property="og:image:width" content="1200">
+      <meta content='/card.png?a=1&amp;b=2' property='og:image' />`;
+    expect(previewImage(html, link)).toBe(
+      "https://example.com/card.png?a=1&b=2",
+    );
+  });
+
+  it("finds nothing on a page that names none", () => {
+    expect(previewImage("<title>Hi</title>", link)).toBeUndefined();
+  });
+});
+
 describe("announce on Mastodon", () => {
   it("posts the excerpt, the link and any hashtags, oldest first", async () => {
     const io = stub({
@@ -281,6 +302,23 @@ describe("announce on Mastodon", () => {
         status: expect.stringContaining("Excerpt fresh"),
       }),
     ]);
+  });
+
+  it("recognises a link that Mastodon escaped", async () => {
+    const io = stub({
+      items: [item("a?x=1&amp;y=2", "2026-12-01T20:00:00Z")],
+      toots: [
+        [
+          toot(
+            "9",
+            "2026-12-01T20:30:00Z",
+            "https://beuseful.net/posts/a?x=1&amp;y=2",
+          ),
+        ],
+      ],
+    });
+    await announce(env, NOW);
+    expect(io.toots()).toHaveLength(0);
   });
 
   it("posts nothing if it cannot see far enough back", async () => {
