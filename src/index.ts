@@ -51,8 +51,8 @@ export async function announce(env: Env, now: Date): Promise<void> {
   if (errors.length > 0) throw new AggregateError(errors, errors.join("\n"));
 }
 
-// Within a network, one failure stops the run. Whatever is left is tried the
-// next evening.
+// Within a network, one failure stops the run. Whatever is left is tried on the
+// next run.
 async function announceOnBluesky(
   env: Env,
   items: FeedItem[],
