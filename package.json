@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.23.4"
+    "node": ">=24.22.1"
   },
   "scripts": {
     "check": "cf workers types && tsc --noEmit",
@@ -12,7 +12,7 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^24.19.5",
     "cf": "^1.4.0",
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",
